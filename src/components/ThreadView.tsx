@@ -249,6 +249,16 @@ export function ThreadView({ summary, triage, me, others, onComposing, onMarkUnr
                 </span>
               )}
               <span className="date">{formatDate(m.date)}</span>
+              <button
+                className="icon-btn pdf-btn"
+                title="Download this email as PDF"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  saveAsPdf(m);
+                }}
+              >
+                ⤓ PDF
+              </button>
             </header>
             <div className="recips">
               <div><b>To:</b> {m.to}</div>
@@ -283,6 +293,36 @@ export function ThreadView({ summary, triage, me, others, onComposing, onMarkUnr
 
 // Real attachments (not images pasted into the body, which show inside the email).
 const files = (m: Message) => m.attachments.filter((a) => !(a.contentId && m.html?.includes(`cid:${a.contentId}`)));
+
+// Save one email as PDF: print just that message (with its header) and pick "Save as PDF".
+// Free and local: uses the browser's own print-to-PDF.
+function saveAsPdf(m: Message) {
+  const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  const row = (k: string, v?: string) => (v ? `<div><b>${k}:</b> ${esc(v)}</div>` : '');
+  const title = `${m.subject || 'Email'} - ${new Date(m.date).toLocaleDateString()}`.replace(/[\\/:*?"<>|]/g, '-');
+  const doc = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
+<style>body{font:13px Arial,sans-serif;margin:24px;color:#202124}.h{border-bottom:1px solid #ccc;padding-bottom:10px;margin-bottom:16px}
+.h h2{margin:0 0 8px;font-size:18px}img{max-width:100%}</style></head><body>
+<div class="h"><h2>${esc(m.subject || '(no subject)')}</h2>${row('From', m.from)}${row('To', m.to)}${row('Cc', m.cc)}${row('Date', new Date(m.date).toLocaleString())}</div>
+${m.html || esc(m.snippet)}</body></html>`;
+  const f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(f);
+  const w = f.contentWindow!;
+  w.document.open();
+  w.document.write(doc);
+  w.document.close();
+  const go = () => {
+    const prev = document.title;
+    document.title = title; // Chrome suggests the top page's title as the file name
+    w.focus();
+    w.print();
+    document.title = prev;
+    setTimeout(() => f.remove(), 1000);
+  };
+  // Give images a moment to load before printing.
+  setTimeout(go, 400);
+}
 
 // Email HTML is rendered in a sandboxed iframe: no scripts, links open in a new tab.
 function MailBody({ html }: { html: string }) {
